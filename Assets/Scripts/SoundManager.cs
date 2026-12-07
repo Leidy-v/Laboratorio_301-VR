@@ -1,14 +1,18 @@
 using System.Collections;
 using UnityEngine;
 
+/// <summary>
+/// Manages menu music, gameplay music, fade out, and UI/result sound effects.
+/// </summary>
 public class SoundManager : MonoBehaviour
 {
     [Header("Música de Fondo")]
     [SerializeField] private AudioSource musicSource;
-    [SerializeField] private AudioClip backgroundMusic;
+    [SerializeField] private AudioClip menuMusic;
+    [SerializeField] private AudioClip gameplayMusic;
     [Range(0f, 1f)]
     [SerializeField] private float musicVolume = 0.25f;
-    [SerializeField] private bool playOnStart = true;
+    [SerializeField] private bool playMenuMusicOnStart = true;
 
     [Header("Sonidos de Resultado")]
     [SerializeField] private AudioSource sfxSource;
@@ -21,7 +25,11 @@ public class SoundManager : MonoBehaviour
     [SerializeField] private AudioClip buttonClickClip;
     [Range(0f, 1f)]
     [SerializeField] private float buttonVolume = 0.7f;
+    private Coroutine fadeRoutine;
 
+    /// <summary>
+    /// Plays the button click sound effect.
+    /// </summary>
     public void PlayButtonClick()
     {
         EnsureSfxSource();
@@ -31,6 +39,9 @@ public class SoundManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Configures the background music AudioSource.
+    /// </summary>
     private void Awake()
     {
         if (musicSource == null)
@@ -44,23 +55,65 @@ public class SoundManager : MonoBehaviour
 
         musicSource.playOnAwake = false;
         musicSource.loop = true;
-        musicSource.spatialBlend = 0f; // 2D para que suene parejo en VR
+        musicSource.spatialBlend = 0f;
         musicSource.volume = musicVolume;
-
-        if (backgroundMusic != null)
-        {
-            musicSource.clip = backgroundMusic;
-        }
     }
 
+    /// <summary>
+    /// Starts the menu music automatically if enabled.
+    /// </summary>
     private void Start()
     {
-        if (playOnStart && musicSource.clip != null && !musicSource.isPlaying)
+        if (playMenuMusicOnStart)
         {
-            musicSource.Play();
+            PlayMenuMusic();
         }
     }
 
+    /// <summary>
+    /// Plays the main menu music track.
+    /// </summary>
+    public void PlayMenuMusic()
+    {
+        PlayTrack(menuMusic);
+    }
+
+    /// <summary>
+    /// Plays the gameplay music track.
+    /// </summary>
+    public void PlayGameplayMusic()
+    {
+        PlayTrack(gameplayMusic);
+    }
+
+    /// <summary>
+    /// Switches to the selected music clip and restores the configured volume.
+    /// </summary>
+    private void PlayTrack(AudioClip clip)
+    {
+        if (musicSource == null || clip == null) return;
+
+        if (fadeRoutine != null)
+        {
+            StopCoroutine(fadeRoutine);
+            fadeRoutine = null;
+        }
+
+        if (musicSource.clip == clip && musicSource.isPlaying)
+        {
+            musicSource.volume = musicVolume;
+            return;
+        }
+
+        musicSource.Stop();
+        musicSource.clip = clip;
+        musicSource.volume = musicVolume;
+        musicSource.Play();
+    }
+
+    /// <summary>
+    /// Stops the background music immediately.
+    /// </summary>
     public void StopMusic()
     {
         if (musicSource != null && musicSource.isPlaying)
@@ -69,12 +122,24 @@ public class SoundManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Smoothly lowers the music volume and stops playback.
+    /// </summary>
     public void FadeOutAndStop(float duration = 1.5f)
     {
         if (musicSource == null || !musicSource.isPlaying) return;
-        StartCoroutine(FadeOutRoutine(duration));
+
+        if (fadeRoutine != null)
+        {
+            StopCoroutine(fadeRoutine);
+        }
+
+        fadeRoutine = StartCoroutine(FadeOutRoutine(duration));
     }
 
+    /// <summary>
+    /// Coroutine that reduces the music volume over time.
+    /// </summary>
     private IEnumerator FadeOutRoutine(float duration)
     {
         float startVolume = musicSource.volume;
@@ -92,6 +157,10 @@ public class SoundManager : MonoBehaviour
         musicSource.volume = 0f;
         musicSource.Stop();
     }
+
+    /// <summary>
+    /// Creates or configures the AudioSource used for sound effects.
+    /// </summary>
     private void EnsureSfxSource()
     {
         if (sfxSource == null)
@@ -105,6 +174,9 @@ public class SoundManager : MonoBehaviour
         sfxSource.volume = sfxVolume;
     }
 
+    /// <summary>
+    /// Plays the victory sound effect.
+    /// </summary>
     public void PlayVictorySound()
     {
         EnsureSfxSource();
@@ -114,6 +186,9 @@ public class SoundManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Plays the game over sound effect.
+    /// </summary>
     public void PlayLoseSound()
     {
         EnsureSfxSource();

@@ -1,6 +1,9 @@
 using System.Collections;
 using UnityEngine;
 
+/// <summary>
+/// Controls emergency light flickering and restores normal lighting when the player wins.
+/// </summary>
 public class EmergencyLightsController : MonoBehaviour
 {
     [Header("Luces de Emergencia (Point / Spot Lights)")]
@@ -23,12 +26,18 @@ public class EmergencyLightsController : MonoBehaviour
     private float noiseOffset;
     private Coroutine transitionRoutine;
 
+    /// <summary>
+    /// Initializes random flicker offset and sets the emergency color.
+    /// </summary>
     private void Awake()
     {
         noiseOffset = Random.Range(0f, 100f);
         ApplyEmergencyColor();
     }
 
+    /// <summary>
+    /// Updates the flickering intensity of the emergency lights each frame.
+    /// </summary>
     private void Update()
     {
         if (!isEmergencyActive || emergencyLights == null) return;
@@ -45,6 +54,9 @@ public class EmergencyLightsController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Calculates the current flicker intensity factor.
+    /// </summary>
     private float GetFlickerFactor()
     {
         float t = Time.unscaledTime * flickerSpeed;
@@ -59,6 +71,9 @@ public class EmergencyLightsController : MonoBehaviour
         return (Mathf.Sin(t) + 1f) * 0.5f;
     }
 
+    /// <summary>
+    /// Applies the red emergency color to all lights.
+    /// </summary>
     private void ApplyEmergencyColor()
     {
         if (emergencyLights == null) return;
@@ -72,6 +87,9 @@ public class EmergencyLightsController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Starts the transition back to normal lighting when the game is won.
+    /// </summary>
     public void RestoreNormalLighting()
     {
         if (!isEmergencyActive) return;
@@ -86,6 +104,9 @@ public class EmergencyLightsController : MonoBehaviour
         transitionRoutine = StartCoroutine(TransitionToNormalRoutine());
     }
 
+    /// <summary>
+    /// Smoothly changes lights from emergency state to normal white lighting.
+    /// </summary>
     private IEnumerator TransitionToNormalRoutine()
     {
         if (emergencyLights == null || emergencyLights.Length == 0) yield break;
@@ -129,6 +150,57 @@ public class EmergencyLightsController : MonoBehaviour
             {
                 emergencyLights[i].color = normalColor;
                 emergencyLights[i].intensity = normalIntensity;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resets emergency lights back to flickering emergency mode on match restart.
+    /// </summary>
+    public void ResetEmergencyLighting()
+    {
+        if (transitionRoutine != null)
+        {
+            StopCoroutine(transitionRoutine);
+            transitionRoutine = null;
+        }
+
+        isEmergencyActive = true;
+        noiseOffset = Random.Range(0f, 100f);
+        ApplyEmergencyColor();
+
+        if (emergencyLights != null)
+        {
+            for (int i = 0; i < emergencyLights.Length; i++)
+            {
+                if (emergencyLights[i] != null)
+                {
+                    emergencyLights[i].intensity = minIntensity;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Turns off emergency lights when the player loses the match.
+    /// </summary>
+    public void TurnOffLights()
+    {
+        isEmergencyActive = false;
+
+        if (transitionRoutine != null)
+        {
+            StopCoroutine(transitionRoutine);
+            transitionRoutine = null;
+        }
+
+        if (emergencyLights == null) return;
+
+        for (int i = 0; i < emergencyLights.Length; i++)
+        {
+            if (emergencyLights[i] != null)
+            {
+                emergencyLights[i].intensity = 0f;
             }
         }
     }

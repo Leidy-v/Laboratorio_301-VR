@@ -1,5 +1,8 @@
 using UnityEngine;
 
+/// <summary>
+/// Makes monitor screens flicker during emergency mode and restores them on win.
+/// </summary>
 public class ScreenFlicker : MonoBehaviour
 {
     [SerializeField] private Renderer screenRenderer;
@@ -14,6 +17,9 @@ public class ScreenFlicker : MonoBehaviour
     private Color originalBaseColor;
     private bool isFlickering = true;
 
+    /// <summary>
+    /// Gets the screen material and stores its original base color.
+    /// </summary>
     private void Awake()
     {
         if (screenRenderer == null) screenRenderer = GetComponent<Renderer>();
@@ -36,6 +42,9 @@ public class ScreenFlicker : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Updates the screen brightness flicker every frame while active.
+    /// </summary>
     private void Update()
     {
         if (!isFlickering || targetMaterial == null) return;
@@ -45,12 +54,35 @@ public class ScreenFlicker : MonoBehaviour
         ApplyColorFactor(factor);
     }
 
+    /// <summary>
+    /// Stops the flicker effect and restores the original screen brightness.
+    /// </summary>
     public void StopFlickerNormalState()
     {
         isFlickering = false;
-        ApplyColorFactor(1f); // Regresa exacto al color base original de la textura
+        ApplyColorFactor(1f);
     }
 
+    /// <summary>
+    /// Restarts screen flickering for a new match.
+    /// </summary>
+    public void ResetFlicker()
+    {
+        isFlickering = true;
+    }
+
+    /// <summary>
+    /// Turns off the screen brightness when the player loses the match.
+    /// </summary>
+    public void TurnOffScreen()
+    {
+        isFlickering = false;
+        ApplyColorFactor(0f);
+    }
+
+    /// <summary>
+    /// Multiplies the original screen color by the given brightness factor.
+    /// </summary>
     private void ApplyColorFactor(float factor)
     {
         Color finalColor = originalBaseColor * factor;

@@ -2,6 +2,9 @@ using UnityEngine;
 using TMPro;
 using System.Collections;
 
+/// <summary>
+/// Manages the game timer, gem counter, win/lose sequences, and match resets.
+/// </summary>
 public class GameManager : MonoBehaviour
 {
     [Header("Configuración de Coleccionables")]
@@ -9,14 +12,19 @@ public class GameManager : MonoBehaviour
     private int collectedGems = 0;
 
     [Header("Configuración de Tiempo")]
-    [SerializeField] private float timeRemaining = 130f; // 2 min 10 seg
-    private bool timerIsRunning = true;
+    [SerializeField] private float timeRemaining = 130f; // 2 min 10 sec
+    [SerializeField] private bool startTimerImmediately = false;
+    private bool timerIsRunning = false;
+    private bool isGameOverOrWon = false;
+    private float initialTimeRemaining;
 
     [Header("Referencias de UI (HUD)")]
+    [SerializeField] private GameObject hudRoot;
     [SerializeField] private TextMeshProUGUI gemCounterText;
     [SerializeField] private TextMeshProUGUI timerText;
 
     [Header("Paneles de Fin de Juego")]
+    [SerializeField] private GameObject endPanelParent;
     [SerializeField] private GameObject winPanel;
     [SerializeField] private GameObject losePanel;
 
@@ -29,23 +37,40 @@ public class GameManager : MonoBehaviour
     [SerializeField] private EmergencyLightsController lightsController;
     [SerializeField] private float postLightRestoreDelay = 4f;
     [SerializeField] private ScreenFlicker[] screenFlickers;
+    [SerializeField] private float loseAmbientIntensity = 0f;
+    private float initialAmbientIntensity;
 
     [Header("Audio de Fondo")]
     [SerializeField] private SoundManager soundManager;
     private AudioSource audioSource;
 
+    /// <summary>
+    /// Saves the initial match time before starting.
+    /// </summary>
+    private void Awake()
+    {
+        initialTimeRemaining = timeRemaining;
+        initialAmbientIntensity = RenderSettings.ambientIntensity;
+    }
+
+    /// <summary>
+    /// Sets up the initial UI, panels, and audio source.
+    /// </summary>
     private void Start()
     {
         Time.timeScale = 1f;
-
-        // Inicializar valores al arrancar la escena
         collectedGems = 0;
-        UpdateGemUI();
+        isGameOverOrWon = false;
+        timerIsRunning = startTimerImmediately;
 
+        UpdateGemUI();
+        UpdateTimerUI(timeRemaining);
+
+        if (hudRoot != null) hudRoot.SetActive(startTimerImmediately);
+        if (endPanelParent != null) endPanelParent.SetActive(true);
         if (winPanel != null) winPanel.SetActive(false);
         if (losePanel != null) losePanel.SetActive(false);
 
-        // Configurar el AudioSource automáticamente
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null)
         {
@@ -53,9 +78,91 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Starts the timer, activates the HUD, and plays gameplay music.
+    /// </summary>
+    public void StartGameplay()
+    {
+        Time.timeScale = 1f;
+        isGameOverOrWon = false;
+        timerIsRunning = true;
+
+        if (hudRoot != null) hudRoot.SetActive(true);
+        if (endPanelParent != null) endPanelParent.SetActive(true);
+        if (winPanel != null) winPanel.SetActive(false);
+        if (losePanel != null) losePanel.SetActive(false);
+
+        if (soundManager != null)
+        {
+            soundManager.PlayGameplayMusic();
+        }
+    }
+
+    /// <summary>
+    /// Resets gems, timer, panels, and starts a new match.
+    /// </summary>
+    public void ResetMatch()
+    {
+        StopAllCoroutines();
+        Time.timeScale = 1f;
+        collectedGems = 0;
+        timeRemaining = initialTimeRemaining;
+        isGameOverOrWon = false;
+
+        UpdateGemUI();
+        UpdateTimerUI(timeRemaining);
+
+        if (finalParticles != null)
+        {
+            finalParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            finalParticles.gameObject.SetActive(false);
+        }
+
+        if (winPanel != null) winPanel.SetActive(false);
+        if (losePanel != null) losePanel.SetActive(false);
+
+        RenderSettings.ambientIntensity = initialAmbientIntensity;
+
+        if (lightsController != null)
+        {
+            lightsController.ResetEmergencyLighting();
+        }
+
+        if (screenFlickers != null)
+        {
+            foreach (ScreenFlicker flicker in screenFlickers)
+            {
+                if (flicker != null)
+                {
+                    flicker.ResetFlicker();
+                }
+            }
+        }
+
+        GemMagnetSnap[] allGems = Object.FindObjectsByType<GemMagnetSnap>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (GemMagnetSnap gem in allGems)
+        {
+            if (gem != null) gem.ResetGem();
+        }
+
+        StartGameplay();
+    }
+
+    /// <summary>
+    /// Pauses or resumes the countdown timer.
+    /// </summary>
+    public void SetTimerPaused(bool paused)
+    {
+        if (isGameOverOrWon) return;
+        timerIsRunning = !paused;
+    }
+
+    /// <summary>
+    /// Updates the countdown timer every frame and triggers lose when time runs out.
+    /// </summary>
     private void Update()
     {
-        if (timerIsRunning)
+        if (timerIsRunning && !isGameOverOrWon)
         {
             if (timeRemaining > 0)
             {
@@ -66,14 +173,18 @@ public class GameManager : MonoBehaviour
             {
                 timeRemaining = 0;
                 timerIsRunning = false;
-                TriggerLoseCondition();
+                StartCoroutine(LoseSequenceRoutine());
             }
         }
     }
 
-    // Método que se llama cada vez que deposit una gema en el Snap Zone del Núcleo
+    /// <summary>
+    /// Adds one collected gem and checks if all gems are placed.
+    /// </summary>
     public void AddGem()
     {
+        if (isGameOverOrWon) return;
+
         collectedGems++;
         UpdateGemUI();
 
@@ -85,6 +196,9 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Updates the gem counter text on screen.
+    /// </summary>
     private void UpdateGemUI()
     {
         if (gemCounterText != null)
@@ -93,6 +207,9 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Formats and updates the remaining time text on screen.
+    /// </summary>
     private void UpdateTimerUI(float timeToDisplay)
     {
         if (timerText != null)
@@ -104,19 +221,42 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Activates the win or lose panel and refreshes the canvas.
+    /// </summary>
+    private void ShowEndPanel(GameObject targetPanel)
+    {
+        if (endPanelParent != null && !endPanelParent.activeSelf)
+        {
+            endPanelParent.SetActive(true);
+        }
+
+        if (targetPanel != null)
+        {
+            targetPanel.SetActive(false);
+            targetPanel.SetActive(true);
+        }
+
+        Canvas.ForceUpdateCanvases();
+    }
+
+    /// <summary>
+    /// Starts the win sequence when all gems are collected.
+    /// </summary>
     private void TriggerWinCondition()
     {
+        isGameOverOrWon = true;
         timerIsRunning = false;
         Debug.Log("¡Victoria! Has reactivado el laboratorio.");
 
-        // En lugar de congelar el juego y abrir el panel de golpe, 
         StartCoroutine(WinSequenceRoutine());
     }
 
-    // Corrutina para manejar los segundos
-    IEnumerator WinSequenceRoutine()
+    /// <summary>
+    /// Plays final effects, restores lighting and screens, and shows the win panel.
+    /// </summary>
+    private IEnumerator WinSequenceRoutine()
     {
-        //Activa las partículas 
         if (finalParticles != null)
         {
             if (!finalParticles.gameObject.activeInHierarchy)
@@ -127,29 +267,24 @@ public class GameManager : MonoBehaviour
             finalParticles.Play(true);
         }
 
-        //Reproduce sonido 
         if (finalSound != null && audioSource != null)
         {
             audioSource.PlayOneShot(finalSound);
         }
 
-        // Espera 5 segundos sin congelar el juego (para que las partículas corran bien)
         yield return new WaitForSeconds(4f);
 
-        // Apaga y limpia las partículas al cumplirse los segundos
         if (finalParticles != null)
         {
             finalParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             finalParticles.gameObject.SetActive(false);
         }
 
-        // Restaura la iluminación normal al reunirse todas las gemas
         if (lightsController != null)
         {
             lightsController.RestoreNormalLighting();
         }
 
-        // Detiene el parpadeo de las pantallas al ganar
         if (screenFlickers != null)
         {
             foreach (ScreenFlicker flicker in screenFlickers)
@@ -161,29 +296,28 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // Espera + segundos tras restaurar la iluminación
+        RenderSettings.ambientIntensity = initialAmbientIntensity;
+
         yield return new WaitForSeconds(postLightRestoreDelay);
 
-        // Muestra el panel de victoria
-        if (winPanel != null)
-        {
-            winPanel.SetActive(true);
-        }
-        // Baja y detiene la música de fondo y reproduce el sonido de victoria
+        ShowEndPanel(winPanel);
+
         if (soundManager != null)
         {
             soundManager.FadeOutAndStop(0.5f);
             soundManager.PlayVictorySound();
         }
 
-
-
-        // Congela el juego al final de todo
+        yield return null;
         Time.timeScale = 0f;
     }
 
-    private void TriggerLoseCondition()
+    /// <summary>
+    /// Plays the lose sound, shows the lose panel, and stops the game.
+    /// </summary>
+    private IEnumerator LoseSequenceRoutine()
     {
+        isGameOverOrWon = true;
         Debug.Log("¡Game Over! Se acabó el tiempo.");
 
         if (soundManager != null)
@@ -192,11 +326,27 @@ public class GameManager : MonoBehaviour
             soundManager.PlayLoseSound();
         }
 
-        if (losePanel != null)
+        if (lightsController != null)
         {
-            losePanel.SetActive(true);
+            lightsController.TurnOffLights();
         }
 
-        Time.timeScale = 0f; // Congela el juego
+        if (screenFlickers != null)
+        {
+            foreach (ScreenFlicker flicker in screenFlickers)
+            {
+                if (flicker != null)
+                {
+                    flicker.TurnOffScreen();
+                }
+            }
+        }
+
+        RenderSettings.ambientIntensity = loseAmbientIntensity;
+
+        ShowEndPanel(losePanel);
+
+        yield return null;
+        Time.timeScale = 0f;
     }
 }

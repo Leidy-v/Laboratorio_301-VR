@@ -1,5 +1,8 @@
 using UnityEngine;
 
+/// <summary>
+/// Pulls a gem into the core target when it gets close and locks it in place.
+/// </summary>
 public class GemMagnetSnap : MonoBehaviour
 {
     [Header("Configuración del Imán")]
@@ -14,11 +17,26 @@ public class GemMagnetSnap : MonoBehaviour
     private bool isEnteringCore = false;
     private bool isSnapped = false;
     private GameManager gameManager;
+    private Vector3 initialPosition;
+    private Quaternion initialRotation;
+    private bool initialUseGravity;
+    private bool initialIsKinematic;
 
+    /// <summary>
+    /// Saves the gem initial position, physics state, and finds references.
+    /// </summary>
     private void Start()
     {
         rb = GetComponent<Rigidbody>();
         gameManager = Object.FindFirstObjectByType<GameManager>();
+
+        initialPosition = transform.position;
+        initialRotation = transform.rotation;
+        if (rb != null)
+        {
+            initialUseGravity = rb.useGravity;
+            initialIsKinematic = rb.isKinematic;
+        }
 
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null && snapSound != null)
@@ -27,13 +45,15 @@ public class GemMagnetSnap : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Moves the gem smoothly toward the core once it enters the trigger.
+    /// </summary>
     private void Update()
     {
         if (isSnapped || coreTarget == null) return;
 
         if (isEnteringCore)
         {
-            // Mueve la gema suavemente hacia el centro del núcleo
             transform.position = Vector3.Lerp(transform.position, coreTarget.position, snapSpeed * Time.deltaTime);
 
             float distance = Vector3.Distance(transform.position, coreTarget.position);
@@ -44,8 +64,13 @@ public class GemMagnetSnap : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Detects when the gem enters the core trigger zone.
+    /// </summary>
     private void OnTriggerEnter(Collider other)
     {
+        if (isSnapped) return;
+
         if (other.CompareTag("Core") || other.name.Contains("Core") || other.name.Contains("Nucleo"))
         {
             isEnteringCore = true;
@@ -57,6 +82,9 @@ public class GemMagnetSnap : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Locks the gem in the core, disables VR grab, plays sound, and notifies GameManager.
+    /// </summary>
     private void SnapToCore()
     {
         if (isSnapped) return;
@@ -70,25 +98,51 @@ public class GemMagnetSnap : MonoBehaviour
 
         transform.position = coreTarget.position;
 
-        //Desactivamos el agarre de VR para que el jugador no la mueva más
         Component grabComponent = GetComponent("XRGrabInteractable");
         if (grabComponent != null)
         {
             ((MonoBehaviour)grabComponent).enabled = false;
         }
 
-        // Reproducimos el sonido de éxito
         if (snapSound != null && audioSource != null)
         {
             audioSource.PlayOneShot(snapSound);
         }
 
-        // Avisamos al GameManager
         if (gameManager != null)
         {
             gameManager.AddGem();
         }
 
         Debug.Log("¡Gema asegurada!");
+    }
+
+    /// <summary>
+    /// Returns the gem to its initial position and re-enables VR grab on restart.
+    /// </summary>
+    public void ResetGem()
+    {
+        isEnteringCore = false;
+        isSnapped = false;
+
+        transform.position = initialPosition;
+        transform.rotation = initialRotation;
+
+        if (rb != null)
+        {
+            rb.isKinematic = initialIsKinematic;
+            rb.useGravity = initialUseGravity;
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+
+        Component grabComponent = GetComponent("XRGrabInteractable");
+        if (grabComponent != null)
+        {
+            ((MonoBehaviour)grabComponent).enabled = true;
+        }
     }
 }
